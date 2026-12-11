@@ -4,22 +4,22 @@ Backend modular en Node.js, Express, Prisma y PostgreSQL. La API REST se publica
 
 La inteligencia artificial está deliberadamente fuera del proceso principal y no forma parte de esta base.
 
-## Inicio rápido
+## Inicio rápido para evaluación
 
-1. Instale Node.js 24 o una versión compatible y PostgreSQL.
-2. Copie `.env.example` como `.env` y reemplace las credenciales de ejemplo.
-3. Cree la base de datos indicada en `DATABASE_URL`.
-4. Ejecute:
+Siga primero el [README principal](../README.md): se usa la base **existente y compartida en Supabase**, con `backend/.env` suministrado privadamente por el responsable y credenciales ADMIN entregadas por separado. Requiere Node.js 24, npm e Internet; **no requiere PostgreSQL local, crear una base, migrar, resetear ni ejecutar seed**.
+
+Desde la raíz del repositorio, en una terminal exclusiva:
 
 ```bash
+cd backend
 npm install
 npm run prisma:generate
-npm run prisma:migrate
-npm run prisma:seed
 npm run dev
 ```
 
-5. Verifique `http://localhost:3000/api/health`.
+La generación actualiza Prisma Client local; no aplica SQL. Evita errores por cliente desactualizado al consultar el historial. Los cambios de datos realizados en la evaluación persisten en la base compartida.
+
+Verifique `http://localhost:3000/api/health`.
 
 Respuesta esperada:
 
@@ -32,10 +32,10 @@ Respuesta esperada:
 | Recurso    | Uso                                                          |
 | ---------- | ------------------------------------------------------------ |
 | Node.js    | Runtime ESM de la aplicación y herramientas.                 |
-| PostgreSQL | Persistencia de usuarios, catálogo, consultas y promociones. |
+| Supabase/PostgreSQL | Base remota ya preparada para la evaluación. |
 | npm        | Instalación reproducible mediante `package-lock.json`.       |
 
-Los proveedores SMTP y Cloudinary son opcionales para iniciar el proceso. Si faltan credenciales, la aplicación arranca y la funcionalidad correspondiente devuelve un error operacional seguro cuando se invoca.
+SMTP y Cloudinary no son necesarios para iniciar el proceso, pero sí para entrega real de correo y subida de imágenes. El `.env` privado puede incluir estos ajustes: consérvelos. El frontend necesita además `frontend/.env.local` con `VITE_API_URL=http://localhost:3000/api`; reinicie Vite tras modificarlo. CORS permite por defecto exactamente `http://localhost:5173`.
 
 ## Configuración
 
@@ -45,11 +45,11 @@ Los proveedores SMTP y Cloudinary son opcionales para iniciar el proceso. Si fal
 | -------------- | ----------------------------------------------------------------- |
 | `DATABASE_URL` | URL PostgreSQL.                                                   |
 | `JWT_SECRET`   | Secreto aleatorio de al menos 32 caracteres.                      |
-| `CORS_ORIGIN`  | Uno o más orígenes explícitos separados por comas. No admite `*`. |
+| `CORS_ORIGIN`  | Orígenes explícitos separados por comas; predeterminado `http://localhost:5173`. No admite `*`. |
 
-### Administrador de desarrollo
+### Acceso administrativo
 
-El seed usa `ADMIN_DESARROLLO_CORREO`, `ADMIN_DESARROLLO_CONTRASENA`, `ADMIN_DESARROLLO_NOMBRE` y `ADMIN_DESARROLLO_APELLIDO`. Cambie siempre la contraseña de ejemplo antes de ejecutar el seed.
+Use la cuenta de evaluación recibida por separado. No hay alta pública: registrar otro ADMIN requiere token ADMIN desde `/admin/registro`. No ejecute seed para recuperar el acceso; consulte al responsable.
 
 ### Correo
 
@@ -61,7 +61,9 @@ El seed usa `ADMIN_DESARROLLO_CORREO`, `ADMIN_DESARROLLO_CONTRASENA`, `ADMIN_DES
 | `EMAIL_FROM`                            | Remitente visible.                                                  |
 | `EMAIL_NOTIFICATION_TO`                 | Destino interno para nuevas consultas.                              |
 
-El proveedor de consola registra únicamente metadatos. Nunca registra tokens de restablecimiento ni enlaces completos.
+El proveedor de consola no entrega correo. Registra metadatos y, si `NODE_ENV=development`, puede imprimir el enlace completo de recuperación: trátelo como secreto y no comparta logs completos.
+
+`FRONTEND_URL` define el destino de los enlaces de recuperación; por defecto se usa el primer origen CORS. La recuperación por correo requiere un proveedor operativo y acceso al buzón de la cuenta.
 
 #### Activar notificaciones reales y diagnosticar
 
@@ -75,32 +77,17 @@ Una consulta exitosa confirma que quedó guardada, no que llegó un correo. El s
 
 ### Imágenes
 
-Cloudinary requiere `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. `CLOUDINARY_FOLDER` controla la carpeta remota.
+Cloudinary requiere `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` y `CLOUDINARY_API_SECRET`. Sin esas credenciales no se pueden subir imágenes nuevas. `CLOUDINARY_FOLDER` controla la carpeta remota.
 
 Sólo se aceptan JPEG, PNG y WebP de hasta 5 MB. Los nombres se normalizan y cada recurso recibe un identificador aleatorio seguro.
 
-## Base de datos
+## Base de datos: solo responsables de mantenimiento
 
-### Desarrollo
+**Esta sección no es parte de la evaluación.** Supabase compartido ya tiene el esquema de la entrega, incluido el historial de respuestas. El evaluador solo regenera Prisma Client; no aplica migraciones ni semilla.
 
-```bash
-npm run prisma:format
-npm run prisma:validate
-npm run prisma:generate
-npm run prisma:migrate
-npm run prisma:seed
-```
+Para un despliegue autorizado en una base nueva, el responsable debe preparar conexión/secretos, revisar las migraciones versionadas y aplicarlas según su procedimiento de despliegue. La provisión del primer administrador y la decisión de cargar datos iniciales son tareas separadas. No copie este procedimiento sobre la base compartida.
 
-El seed es determinista e idempotente: crea un negocio singleton, un ADMIN, seis categorías, más de veinte cursos, promociones y consultas sin duplicar registros al repetirlo.
-
-### Despliegue
-
-1. Configure secretos y `DATABASE_URL`.
-2. Ejecute `npm run prisma:migrate:deploy` antes de iniciar la aplicación.
-3. Inicie con `npm start`.
-4. Compruebe `/api/health`.
-
-No ejecute migraciones destructivas ni el seed contra producción sin revisar previamente los datos.
+Los scripts de migración y seed listados abajo son herramientas de mantenimiento, no pasos de arranque. Incluso una semilla idempotente puede cambiar datos: requiere revisar destino, permisos y respaldo antes de ejecutarla.
 
 ## Decisiones de dominio
 
@@ -126,9 +113,9 @@ No ejecute migraciones destructivas ni el seed contra producción sin revisar pr
 | `npm run prisma:format`         | Formatea el schema Prisma.             |
 | `npm run prisma:validate`       | Valida el schema Prisma.               |
 | `npm run prisma:generate`       | Genera Prisma Client.                  |
-| `npm run prisma:migrate`        | Crea/aplica migraciones de desarrollo. |
-| `npm run prisma:migrate:deploy` | Aplica migraciones existentes.         |
-| `npm run prisma:seed`           | Ejecuta la semilla idempotente.        |
+| `npm run prisma:migrate`        | Solo mantenimiento: crea/aplica migraciones de desarrollo. |
+| `npm run prisma:migrate:deploy` | Solo despliegue autorizado: aplica migraciones existentes. |
+| `npm run prisma:seed`           | Solo mantenimiento autorizado: carga datos iniciales. |
 | `npm run prisma:studio`         | Abre Prisma Studio.                    |
 
 ## Estructura
@@ -162,29 +149,28 @@ Cada módulo expone `*.controller.js` y `*.routes.js`; `src/routes.js` los agreg
 | Categorías    | `GET /api/categorias` (sólo activas)                                                          | `GET, POST /categorias`, `PATCH, DELETE /categorias/:id`                                           |
 | Cursos        | `GET /api/cursos`, `GET /api/cursos/:id` (sólo activos)                                       | `GET, POST /cursos`, `GET, PATCH, DELETE /cursos/:id`, `PATCH /cursos/:id/{estado,destacado}`      |
 | Imágenes      | —                                                                                             | `POST /cursos/:id/imagenes` (multipart, campo `imagenes`), `DELETE /cursos/:id/imagenes/:imagenId` |
-| Consultas     | `POST /api/consultas`                                                                         | `GET /consultas`, `GET, DELETE /consultas/:id`, `PATCH /consultas/:id/estado`                      |
+| Consultas     | `POST /api/consultas`                                                                         | `GET /consultas`, `GET, DELETE /consultas/:id`, `PATCH /consultas/:id/estado`, `POST /consultas/:id/respuestas`                      |
 | Promociones   | `GET /api/promociones` (sólo vigentes)                                                        | `GET, POST /promociones`, `GET, PATCH, DELETE /promociones/:id`                                    |
 | Dashboard     | —                                                                                             | `GET /dashboard?desde&hasta&limite&umbral`                                                         |
 
 Decisiones de la capa HTTP:
 
 - **Registro:** `POST /api/autenticacion/registro` siempre exige un token válido de ADMIN, incluso si no existe ningún administrador. El alta se realiza desde `/admin/registro`, dentro del panel autenticado, sin reemplazar la sesión del creador. No hay registro público ni alta inicial anónima; la provisión del primer administrador queda fuera de este flujo.
+- **Respuestas:** el detalle de consulta incluye historial. El envío requiere `mensaje` y `claveIdempotencia`; repetir la misma intención con la misma clave no reenvía. `ACEPTADA` no garantiza entrega; consola produce `FALLIDA / CORREO_SIMULADO`. No hay reintentos automáticos y no se eliminan consultas con historial. Véase el [contrato de correo](../docs/CONFIGURAR_CORREO.md).
 - **Logout:** los JWT no tienen estado; el endpoint valida el token y el cliente lo descarta.
 - **Visibilidad pública:** los cursos inactivos no aparecen en `/api/cursos` y su detalle responde 404; las categorías públicas son sólo las activas.
 - **Límites de solicitudes:** login y registro usan el limitador de inicio de sesión; recuperación/restablecimiento, el de restablecimiento; `POST /api/consultas`, el de consultas.
 - **Imágenes:** hasta 5 archivos por solicitud y 10 por curso. Se verifica la firma binaria además del MIME declarado. Si falla una subida o la persistencia, se eliminan las imágenes externas ya subidas.
 - **Validación:** los services validan con Zod; los errores se responden como `400 DATOS_INVALIDOS` con `detalles`.
 
-## Verificación local
+## Comprobaciones opcionales para desarrollo
+
+Desde `backend/`, después de instalar dependencias y generar el cliente:
 
 ```bash
-npm ci
-npm run prisma:format
-npm run prisma:validate
-npm run prisma:generate
 npm run format:check
 npm run lint
 npm test
 ```
 
-Las pruebas no realizan solicitudes a SMTP, Cloudinary ni otros proveedores externos. Las comprobaciones de migración, relaciones y seed contra PostgreSQL requieren una instancia real y deben informarse como bloqueadas cuando no esté disponible.
+No son requisitos del evaluador ni prueban el recorrido completo en navegador. `npm run format` modifica archivos; úselo solo al desarrollar. Las pruebas de proveedores usan adaptadores sin red real; las comprobaciones de integración que requieran PostgreSQL deben ejecutarse únicamente contra una base de pruebas autorizada, nunca contra Supabase compartido. Esta guía no afirma que toda la suite esté aprobada.

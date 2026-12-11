@@ -2,6 +2,8 @@
 
 Podés usar una sola cuenta Gmail existente para enviar y recibir durante las pruebas. Esta guía contiene ejemplos, no credenciales reales. Todavía no se comprobó la entrega real.
 
+**Para evaluar la entrega:** seguí el [README principal](../README.md). El responsable entrega `backend/.env` privadamente y el acceso ADMIN por separado; Supabase compartido ya está preparado, incluido el historial de respuestas. No crees una base ni ejecutes migraciones, reset o seed. Conservá los ajustes de proveedores recibidos. Las secciones de configuración siguientes son para responsables del entorno; cambiar Gmail no es requisito del profesor.
+
 ## 1. Preparar la cuenta de Google
 
 1. Iniciá sesión en la cuenta Gmail que va a usar la academia para enviar.
@@ -41,7 +43,7 @@ FRONTEND_URL=http://localhost:5173
 
 **Tres variables con dirección de correo no significan tres cuentas diferentes.** Para probar, usá la misma dirección en `SMTP_USER`, `EMAIL_FROM` y `EMAIL_NOTIFICATION_TO`.
 
-`EMAIL_PROVIDER=console` simula correos; no los entrega. Para enviar realmente debe quedar `nodemailer` y estar completa la configuración SMTP. En modo `test`, el código conserva el proveedor de consola por seguridad.
+`EMAIL_PROVIDER=console` simula correos; no los entrega. Para enviar realmente debe quedar `nodemailer` y estar completa la configuración SMTP. En modo `test`, el código conserva el proveedor de consola por seguridad. Con `NODE_ENV=development`, consola puede imprimir enlaces completos de recuperación: son sensibles, no compartas esos enlaces ni logs sin revisar.
 
 ### Configuración del frontend (solo si falta)
 
@@ -91,9 +93,11 @@ La implementación actual **no envía confirmación automática al visitante**. 
 
 El backend permite `POST /api/admin/consultas/:id/respuestas`, protegido por el mismo token **ADMIN** del resto de administración. No se sincronizan respuestas entrantes: llegan al buzón de la academia. No hay cola ni reintentos automáticos.
 
-### Preparación pendiente de autorización
+### Esquema compartido y mantenimiento histórico
 
-La migración manual `backend/prisma/migrations/20261120000000_add_inquiry_reply_attempts/migration.sql` debe aplicarse al entorno destino antes de usar este endpoint, siguiendo el procedimiento de despliegue autorizado. **No fue ejecutada como parte de esta implementación.** Validar/generar el cliente Prisma local no aplica migraciones. No se requieren dependencias ni variables nuevas; se reutiliza el transportador SMTP existente. No se comprobó entrega real.
+**La base compartida de evaluación ya tiene esta migración; el profesor no debe aplicarla ni ejecutar seed.** Regenerá el cliente con `npm run prisma:generate` desde `backend/` si está desactualizado: ese paso no aplica SQL y resolvió el problema de consultas en otra instalación del equipo.
+
+La indicación histórica de aplicar `backend/prisma/migrations/20261120000000_add_inquiry_reply_attempts/migration.sql` corresponde únicamente al responsable que despliega el esquema en **otra base nueva**, con autorización y revisión del destino. No es un paso de evaluación. No se requieren dependencias ni variables nuevas para las respuestas; se reutiliza el transportador SMTP existente. No se comprobó entrega real.
 
 ### Solicitud y resultado
 
