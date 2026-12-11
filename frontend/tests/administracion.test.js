@@ -3,6 +3,36 @@ import assert from 'node:assert/strict';
 import { crearApiAcademia, mutarYRecargar } from '../src/api/academia.js';
 import { crearCliente } from '../src/api/cliente.js';
 
+test('respuesta usa ruta codificada, cuerpo estricto y conserva estados y errores', async () => {
+  const signal = new AbortController().signal;
+  for (const estado of ['ENVIANDO', 'ACEPTADA', 'FALLIDA', 'INCIERTA']) {
+    const resultado = { repetida: true, respuesta: { id: 'r', estado } };
+    const api = crearApiAcademia(async (ruta, opciones) => {
+      assert.equal(ruta, '/admin/consultas/a%2Fb/respuestas');
+      assert.deepEqual(opciones, { method: 'POST', signal, body: {
+        mensaje: 'Hola', claveIdempotencia: 'clave_segura_123456',
+      } });
+      return resultado;
+    });
+    assert.deepEqual(await api.responderConsultaAdmin('a/b', {
+      mensaje: 'Hola', claveIdempotencia: 'clave_segura_123456', correo: 'ignorado',
+    }, { signal }), resultado);
+  }
+  for (const [status, codigo] of [[409, 'CONFLICTO'], [503, 'RESPUESTA_NO_CONFIRMADA']]) {
+    const api = crearApiAcademia(crearCliente({ baseUrl: 'https://academia.test/api', fetchImpl: async () =>
+      new Response(JSON.stringify({ error: { codigo, mensaje: 'No confirmado' } }), { status }) }));
+    await assert.rejects(api.responderConsultaAdmin('x', { mensaje: 'Hola', claveIdempotencia: 'clave_segura_123456' }),
+      error => error.status === status && error.code === codigo);
+  }
+  await assert.rejects(crearApiAcademia(async () => ({})).responderConsultaAdmin('x', {}), /válida/);
+});
+
+test('detalle conserva historial cronológico y sus campos persistidos', async () => {
+  const respuestas = [{ id: 'r', estado: 'FALLIDA', creadaEn: '2026-01-01', finalizadaEn: '2026-01-02',
+    mensaje: 'Hola', destinatario: 'a@b.test', errorCodigo: 'SMTP_RECHAZADO', claveIdempotencia: 'clave_segura_123456' }];
+  assert.deepEqual((await crearApiAcademia(async () => ({ estado: 'LEIDA', respuestas })).obtenerConsultaAdmin('x')).respuestas, respuestas);
+});
+
 const pagina = (datos, actual = 1, total = 1) => ({
   datos, paginacion: { pagina: actual, paginasTotales: total },
 });

@@ -47,6 +47,17 @@ describe('Documentación OpenAPI', () => {
     }
   });
 
+  it('documenta el registro sólo con Bearer de ADMIN, sin acceso anónimo', async () => {
+    const { body } = await request(crearAppPrueba()).get('/api/docs.json').expect(200);
+    const registro = body.paths['/api/autenticacion/registro'].post;
+
+    expect(registro.security).toEqual([{ bearerAuth: [] }]);
+    expect(registro.description).toContain('ADMIN');
+    expect(registro.description).not.toMatch(/abierto|alta inicial/);
+    expect(registro.responses['401']).toBeDefined();
+    expect(registro.responses['403']).toBeDefined();
+  });
+
   it('sirve Swagger UI en /api/docs', async () => {
     const respuesta = await request(crearAppPrueba()).get('/api/docs/').expect(200);
     expect(respuesta.text).toContain('swagger-ui');

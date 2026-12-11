@@ -25,6 +25,7 @@ export function crearClientePrismaSimulado() {
     curso: crearDelegadoSimulado(),
     imagenCurso: crearDelegadoSimulado(),
     consulta: crearDelegadoSimulado(),
+    respuestaConsulta: crearDelegadoSimulado(),
     promocion: crearDelegadoSimulado(),
     tokenRestablecimiento: crearDelegadoSimulado()
   };

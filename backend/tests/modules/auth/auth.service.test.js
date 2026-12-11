@@ -91,6 +91,7 @@ describe('Servicio de autenticación', () => {
       correo: ' ADMIN@Example.COM ',
       nombre: '  Ana ',
       apellido: ' Pérez ',
+      telefono: ' +54 11 5555-1234 ',
       contrasena: CLAVE_VALIDA,
       confirmarContrasena: CLAVE_VALIDA
     });
@@ -100,6 +101,7 @@ describe('Servicio de autenticación', () => {
       correo: 'admin@example.com',
       nombre: 'Ana',
       apellido: 'Pérez',
+      telefono: '+54 11 5555-1234',
       hashContrasena: 'hash-bcrypt',
       rol: 'ADMIN',
       activo: true
@@ -116,10 +118,13 @@ describe('Servicio de autenticación', () => {
         correo: 'admin@example.com',
         nombre: 'Ana',
         apellido: 'Pérez',
+        telefono: '+54 11 5555-1234',
         contrasena: CLAVE_VALIDA,
         confirmarContrasena: CLAVE_VALIDA
       })
     ).rejects.toMatchObject({ codigo: 'CORREO_DUPLICADO' });
+    expect(contexto.repositorioUsuarios.existePorCorreo).toHaveBeenCalledWith('admin@example.com');
+    expect(contexto.contrasenas.hashear).not.toHaveBeenCalled();
     expect(contexto.repositorioUsuarios.crear).not.toHaveBeenCalled();
   });
 

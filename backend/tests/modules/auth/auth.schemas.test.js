@@ -19,6 +19,7 @@ describe('Esquemas de identidad', () => {
       correo: ' ADMIN@Example.COM ',
       nombre: ' Ana ',
       apellido: ' Pérez ',
+      telefono: ' +54 11 5555-1234 ',
       contrasena: CONTRASENA_VALIDA,
       confirmarContrasena: CONTRASENA_VALIDA
     });
@@ -26,7 +27,8 @@ describe('Esquemas de identidad', () => {
     expect(registro).toMatchObject({
       correo: 'admin@example.com',
       nombre: 'Ana',
-      apellido: 'Pérez'
+      apellido: 'Pérez',
+      telefono: '+54 11 5555-1234'
     });
     expect(() =>
       esquemaRegistroAdministrador.parse({
@@ -40,23 +42,34 @@ describe('Esquemas de identidad', () => {
     const base = {
       correo: 'admin@example.com',
       nombre: 'Ana',
-      apellido: 'Pérez'
+      apellido: 'Pérez',
+      telefono: '+54 11 5555-1234'
     };
 
-    expect(() =>
-      esquemaRegistroAdministrador.parse({
-        ...base,
-        contrasena: 'debil',
-        confirmarContrasena: 'debil'
-      })
-    ).toThrow();
-    expect(() =>
-      esquemaRegistroAdministrador.parse({
-        ...base,
-        contrasena: CONTRASENA_VALIDA,
-        confirmarContrasena: CONTRASENA_NUEVA
-      })
-    ).toThrow();
+    const claveDebil = esquemaRegistroAdministrador.safeParse({
+      ...base,
+      contrasena: 'debil',
+      confirmarContrasena: 'debil'
+    });
+    expect(claveDebil.success).toBe(false);
+    expect(claveDebil.error.issues.map(({ path, message }) => ({ path, message }))).toEqual([
+      {
+        path: ['contrasena'],
+        message: 'La contraseña debe contener al menos 12 caracteres.'
+      },
+      { path: ['contrasena'], message: 'La contraseña debe incluir una letra mayúscula.' },
+      { path: ['contrasena'], message: 'La contraseña debe incluir un número.' }
+    ]);
+
+    const confirmacionDistinta = esquemaRegistroAdministrador.safeParse({
+      ...base,
+      contrasena: CONTRASENA_VALIDA,
+      confirmarContrasena: CONTRASENA_NUEVA
+    });
+    expect(confirmacionDistinta.success).toBe(false);
+    expect(
+      confirmacionDistinta.error.issues.map(({ path, message }) => ({ path, message }))
+    ).toEqual([{ path: ['confirmarContrasena'], message: 'Las contraseñas no coinciden.' }]);
   });
 
   it('normaliza correo en login y solicitud de restablecimiento', () => {

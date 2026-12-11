@@ -13,22 +13,27 @@ const REGISTRO = {
   correo: 'nuevo@example.com',
   nombre: 'Nueva',
   apellido: 'Persona',
+  telefono: '+54 11 5555-1234',
   contrasena: 'ClaveSegura123',
   confirmarContrasena: 'ClaveSegura123'
 };
 
 describe('API de autenticación', () => {
-  it('permite el registro abierto sólo mientras no existe ningún administrador', async () => {
-    const servicios = crearServiciosSimulados();
-    servicios.autenticacion.existeAdministrador.mockResolvedValue(false);
-    servicios.autenticacion.registrarAdministrador.mockResolvedValue({ id: 'u1', rol: 'ADMIN' });
+  it.each([false, true])(
+    'rechaza el registro anónimo con administradores existentes: %s',
+    async (existen) => {
+      const servicios = crearServiciosSimulados();
+      servicios.autenticacion.existeAdministrador.mockResolvedValue(existen);
 
-    await request(crearAppPrueba(servicios))
-      .post('/api/autenticacion/registro')
-      .send(REGISTRO)
-      .expect(201, { id: 'u1', rol: 'ADMIN' });
-    expect(servicios.autenticacion.registrarAdministrador).toHaveBeenCalledWith(REGISTRO);
-  });
+      await request(crearAppPrueba(servicios))
+        .post('/api/autenticacion/registro')
+        .send(REGISTRO)
+        .expect(401)
+        .expect(({ body }) => expect(body.error.codigo).toBe('NO_AUTENTICADO'));
+      expect(servicios.autenticacion.registrarAdministrador).not.toHaveBeenCalled();
+      expect(servicios.autenticacion.existeAdministrador).not.toHaveBeenCalled();
+    }
+  );
 
   it('exige un administrador autenticado cuando ya existe uno', async () => {
     const servicios = crearServiciosSimulados();
@@ -47,6 +52,7 @@ describe('API de autenticación', () => {
       .set('Authorization', 'Bearer token-invalido')
       .send(REGISTRO)
       .expect(401);
+    expect(servicios.autenticacion.registrarAdministrador).not.toHaveBeenCalled();
 
     await request(aplicacion)
       .post('/api/autenticacion/registro')
@@ -54,6 +60,16 @@ describe('API de autenticación', () => {
       .send(REGISTRO)
       .expect(201);
     expect(servicios.autenticacion.registrarAdministrador).toHaveBeenCalledTimes(1);
+    expect(servicios.autenticacion.registrarAdministrador).toHaveBeenCalledWith(REGISTRO);
+  });
+
+  it('mantiene el limitador en el registro, incluso sin token', async () => {
+    const aplicacion = crearAppPrueba(crearServiciosSimulados(), {
+      limitadorInicioSesion: crearLimitador({ ventanaMs: 60_000, maximo: 1 })
+    });
+
+    await request(aplicacion).post('/api/autenticacion/registro').send(REGISTRO).expect(401);
+    await request(aplicacion).post('/api/autenticacion/registro').send(REGISTRO).expect(429);
   });
 
   it('traduce errores de dominio del registro', async () => {

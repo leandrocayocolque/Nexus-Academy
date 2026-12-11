@@ -27,6 +27,7 @@ const METODOS_SERVICIOS = Object.freeze({
   imagenesCurso: ['agregarImagenes', 'eliminarImagen'],
   consultas: [
     'crearConsulta',
+    'responderConsulta',
     'listarConsultas',
     'obtenerConsulta',
     'cambiarEstadoConsulta',

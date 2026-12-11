@@ -4,6 +4,59 @@ import { crearGestorTransacciones } from '../../src/database/transactionManager.
 import { crearClientePrismaSimulado } from './clientePrismaSimulado.js';
 
 describe('contratos de repositorios Prisma', () => {
+  it('reserva respuestas con unicidad y recupera el intento concurrente sin reenviar', async () => {
+    const cliente = crearClientePrismaSimulado();
+    const datos = { consultaId: 'q1', claveIdempotencia: 'clave-segura-001', mensaje: 'Texto' };
+    cliente.respuestaConsulta.create.mockResolvedValue({ id: 'r1', ...datos });
+    const repo = crearRepositorios(cliente).consultas;
+    await expect(repo.reservarRespuesta(datos)).resolves.toMatchObject({
+      creada: true,
+      respuesta: { id: 'r1' }
+    });
+    cliente.respuestaConsulta.create.mockRejectedValue({ code: 'P2002' });
+    cliente.respuestaConsulta.findUnique.mockResolvedValue({ id: 'r1', ...datos });
+    await expect(repo.reservarRespuesta(datos)).resolves.toMatchObject({
+      creada: false,
+      respuesta: { id: 'r1' }
+    });
+    expect(cliente.respuestaConsulta.findUnique).toHaveBeenCalledWith({
+      where: {
+        consultaId_claveIdempotencia: { consultaId: 'q1', claveIdempotencia: 'clave-segura-001' }
+      }
+    });
+  });
+
+  it.each(['ACEPTADA', 'FALLIDA', 'INCIERTA'])(
+    'finaliza %s en transacción y sólo aceptación cambia la consulta',
+    async (estado) => {
+      const cliente = crearClientePrismaSimulado();
+      const tx = crearClientePrismaSimulado();
+      cliente.$transaction = (trabajo) => trabajo(tx);
+      tx.respuestaConsulta.update.mockResolvedValue({ id: 'r1', consultaId: 'q1', estado });
+      await crearRepositorios(cliente).consultas.finalizarRespuesta('r1', { estado });
+      expect(tx.respuestaConsulta.update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { id: 'r1' } })
+      );
+      if (estado === 'ACEPTADA') {
+        expect(tx.consulta.update).toHaveBeenCalledWith({
+          where: { id: 'q1' },
+          data: { estado: 'RESPONDIDA' }
+        });
+      } else {
+        expect(tx.consulta.update).not.toHaveBeenCalled();
+      }
+    }
+  );
+
+  it('incluye historial ordenado en el detalle', async () => {
+    const cliente = crearClientePrismaSimulado();
+    await crearRepositorios(cliente).consultas.buscarPorId('q1');
+    expect(cliente.consulta.findUnique).toHaveBeenCalledWith({
+      where: { id: 'q1' },
+      include: { curso: true, respuestas: { orderBy: [{ creadaEn: 'asc' }, { id: 'asc' }] } }
+    });
+  });
+
   it('construye todos los repositorios sobre un cliente inyectado', () => {
     const repositorios = crearRepositorios(crearClientePrismaSimulado());
 

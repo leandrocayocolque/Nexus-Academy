@@ -1,5 +1,6 @@
 import request from 'supertest';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { crearServicioConsultas } from '../../src/modules/inquiries/inquiries.service.js';
 import { crearServicioDashboard } from '../../src/modules/dashboard/dashboard.service.js';
 import {
   ErrorConsultaNoEncontrada,
@@ -16,6 +17,106 @@ const CONSULTA = {
 };
 
 describe('API de consultas', () => {
+  it('protege respuestas y toma el actor del token, nunca del cuerpo', async () => {
+    const servicios = crearServiciosSimulados();
+    const resultado = { repetida: false, respuesta: { id: 'r1', estado: 'ACEPTADA' } };
+    servicios.consultas.responderConsulta.mockResolvedValue(resultado);
+    const app = crearAppPrueba(servicios);
+    const datos = { mensaje: 'Respuesta.', claveIdempotencia: 'clave-segura-001' };
+    await request(app).post('/api/admin/consultas/q1/respuestas').send(datos).expect(401);
+    await request(app)
+      .post('/api/admin/consultas/q1/respuestas')
+      .set('Authorization', tokenAdmin())
+      .send(datos)
+      .expect(200, resultado);
+    expect(servicios.consultas.responderConsulta).toHaveBeenCalledExactlyOnceWith(
+      'q1',
+      datos,
+      'admin-1'
+    );
+  });
+
+  it('valida el contrato real y expone historial sin reenviar duplicados', async () => {
+    const datos = { mensaje: 'Respuesta de NEXUS.', claveIdempotencia: 'clave-segura-001' };
+    let guardada;
+    const repositorioConsultas = {
+      buscarPorId: vi.fn(async () => ({
+        id: 'q1',
+        correo: CONSULTA.correo,
+        asunto: CONSULTA.asunto,
+        respuestas: guardada ? [guardada] : []
+      })),
+      listar: vi.fn(),
+      crear: vi.fn(),
+      actualizarEstado: vi.fn(),
+      eliminar: vi.fn(),
+      reservarRespuesta: vi.fn(async (entrada) => {
+        if (guardada) return { creada: false, respuesta: guardada };
+        guardada = { id: 'r1', estado: 'ENVIANDO', ...entrada };
+        return { creada: true, respuesta: guardada };
+      }),
+      finalizarRespuesta: vi.fn(async (id, resultado) => {
+        guardada = { ...guardada, ...resultado };
+        return guardada;
+      })
+    };
+    const proveedorCorreo = {
+      enviarNotificacionNuevaConsulta: vi.fn(),
+      enviarRespuestaConsulta: vi.fn(async () => ({ estado: 'ACEPTADA', id: 'smtp-1' }))
+    };
+    const servicios = crearServiciosSimulados({
+      consultas: crearServicioConsultas({
+        repositorioConsultas,
+        proveedorCorreo,
+        repositorioCursos: { buscarPorId: vi.fn() }
+      })
+    });
+    const app = crearAppPrueba(servicios);
+    const ruta = '/api/admin/consultas/q1/respuestas';
+    await request(app)
+      .post(ruta)
+      .set('Authorization', 'Bearer token-invalido')
+      .send(datos)
+      .expect(401);
+    for (const entrada of [
+      { ...datos, destinatario: 'otro@example.com' },
+      { ...datos, actorId: 'otro' },
+      { ...datos, mensaje: '' },
+      { ...datos, claveIdempotencia: 'corta' }
+    ]) {
+      await request(app).post(ruta).set('Authorization', tokenAdmin()).send(entrada).expect(400);
+    }
+    expect(repositorioConsultas.reservarRespuesta).not.toHaveBeenCalled();
+    const primera = await request(app)
+      .post(ruta)
+      .set('Authorization', tokenAdmin())
+      .send(datos)
+      .expect(200);
+    expect(primera.body).toMatchObject({
+      repetida: false,
+      respuesta: { estado: 'ACEPTADA', actorId: 'admin-1', proveedorId: 'smtp-1' }
+    });
+    const repetida = await request(app)
+      .post(ruta)
+      .set('Authorization', tokenAdmin())
+      .send(datos)
+      .expect(200);
+    expect(repetida.body.repetida).toBe(true);
+    expect(proveedorCorreo.enviarRespuestaConsulta).toHaveBeenCalledOnce();
+    await request(app)
+      .post(ruta)
+      .set('Authorization', tokenAdmin())
+      .send({ ...datos, mensaje: 'Texto diferente' })
+      .expect(409);
+    const detalle = await request(app)
+      .get('/api/admin/consultas/q1')
+      .set('Authorization', tokenAdmin())
+      .expect(200);
+    expect(detalle.body.respuestas).toEqual([primera.body.respuesta]);
+    repositorioConsultas.buscarPorId.mockResolvedValue(null);
+    await request(app).post(ruta).set('Authorization', tokenAdmin()).send(datos).expect(404);
+  });
+
   it('recibe consultas públicas', async () => {
     const servicios = crearServiciosSimulados();
     servicios.consultas.crearConsulta.mockResolvedValue({ id: 'q1', estado: 'PENDIENTE' });
