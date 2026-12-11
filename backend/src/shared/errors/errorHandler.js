@@ -33,7 +33,7 @@ export function manejarError(error, solicitud, respuesta, _siguiente) {
   const errorNormalizado = normalizarError(error);
   const registrador = solicitud.log ?? registro;
   const contexto = {
-    error,
+    err: error,
     codigo: errorNormalizado.codigo,
     metodo: solicitud.method,
     ruta: solicitud.path,
