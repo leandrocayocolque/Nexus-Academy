@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore }
 import { toast } from 'sonner';
 import { useSesion } from '../auth/SesionContext';
 import { mutarYRecargar } from '../api/academia';
-import { crearAlmacenRespuestas, editarBorrador, iniciarIntento, confirmarIntento, nuevoIntento, validarMensaje } from '../utils/respuestasConsulta';
+import { crearAlmacenRespuestas, editarBorrador, iniciarIntento, confirmarIntento, nuevoIntento, validarMensaje, presentarRespuesta } from '../utils/respuestasConsulta';
 
 export default function GestionConsultas() {
   const { academia } = useSesion();
@@ -292,17 +292,20 @@ function RespuestasConsulta({ consulta, academia, almacen, registrarHistorial, r
       if (!Array.isArray(detalle.respuestas)) throw new Error('Historial no disponible');
       const cambios = { respuestas: detalle.respuestas, destinatario: detalle.correo, cargando: false };
       // Una visita nueva tampoco debe reemplazar un intento incierto persistido.
-      const sinResolver = detalle.respuestas.findLast(r => ['ENVIANDO', 'INCIERTA'].includes(r.estado));
+      const sinResolver = detalle.respuestas.findLast(r => !['ACEPTADA', 'FALLIDA'].includes(r.estado));
       const confirmado = detalle.respuestas.find(r => r.claveIdempotencia === cache.borrador.claveIdempotencia);
       if (confirmado && cache.borrador.bloqueado && !cache.pendiente) {
         cambios.borrador = confirmarIntento(cache.borrador, confirmado);
-        cambios.aviso = 'Consulta respondida correctamente';
+        Object.assign(cambios, presentarRespuesta(confirmado));
         if (confirmado.estado === 'ACEPTADA') registrarAceptacion(id);
       }
-      if (sinResolver && !cache.pendiente) cambios.borrador = {
-        mensaje: sinResolver.mensaje, claveIdempotencia: sinResolver.claveIdempotencia,
-        bloqueado: true, estado: sinResolver.estado,
-      };
+      if (sinResolver && !cache.pendiente) {
+        cambios.borrador = {
+          mensaje: sinResolver.mensaje, claveIdempotencia: sinResolver.claveIdempotencia,
+          bloqueado: true, estado: sinResolver.estado,
+        };
+        Object.assign(cambios, presentarRespuesta(sinResolver));
+      }
       if (detalle.respuestas.length) registrarHistorial(id);
       almacen.actualizar(id, cambios);
     }).catch(() => {
@@ -322,21 +325,22 @@ function RespuestasConsulta({ consulta, academia, almacen, registrarHistorial, r
     if (bloqueada || cache.pendiente || cache.cargando || !cache.destinatario || cache.error) return;
     const borrador = cache.borrador;
     const invalidacion = validarMensaje(borrador.mensaje);
-    if (invalidacion) { actualizar({ aviso: invalidacion }); return; }
+    if (invalidacion) { actualizar({ aviso: invalidacion, tipoAviso: 'error' }); return; }
     almacen.nuevaRevision(id);
     actualizar({ borrador: iniciarIntento(borrador), pendiente: true, aviso: '' });
     registrarHistorial(id); // Desde ahora borrar podría competir con la reserva del envío.
     try {
       const { respuesta } = await academia.responderConsultaAdmin(id, borrador);
+      const feedback = presentarRespuesta(respuesta);
       const revision = almacen.nuevaRevision(id);
       actualizar({
         cargando: false,
         borrador: confirmarIntento(borrador, respuesta),
         respuestas: [...almacen.obtener(id).respuestas.filter(r => r.id !== respuesta.id), respuesta],
-        aviso: 'Consulta respondida correctamente',
+        ...feedback,
       });
       if (respuesta.estado === 'ACEPTADA') registrarAceptacion(id);
-      if (vivo.current) toast.success('Consulta respondida correctamente');
+      if (vivo.current) toast[feedback.tipoAviso](feedback.aviso);
       // La aceptación ya se refleja antes de intentar actualizar: nunca se deshace.
       try {
         const detalle = await academia.obtenerConsultaAdmin(id);
@@ -346,7 +350,7 @@ function RespuestasConsulta({ consulta, academia, almacen, registrarHistorial, r
         // El registro confirmado se conserva aunque falle la actualización del historial.
       }
     } catch {
-      actualizar({ aviso: 'No se pudo guardar la respuesta.' });
+      actualizar({ ...presentarRespuesta() });
     } finally {
       actualizar({ pendiente: false, cargando: false });
     }
@@ -359,13 +363,17 @@ function RespuestasConsulta({ consulta, academia, almacen, registrarHistorial, r
       {vista.cargando && <p role="status">Cargando historial...</p>}
       {vista.error && <p role="alert">{vista.error}</p>}
       <ol className="admin-reply-history" aria-label="Historial de respuestas">
-        {respuestas.map(respuesta => (
-          <li key={respuesta.id}>
-            <strong>Respuesta registrada</strong>
-            <p><time dateTime={respuesta.creadaEn}>{fechaRespuesta(respuesta.creadaEn)}</time></p>
-            <div className="admin-reply-body">{respuesta.mensaje}</div>
-          </li>
-        ))}
+        {respuestas.map(respuesta => {
+          const feedback = presentarRespuesta(respuesta);
+          return (
+            <li key={respuesta.id}>
+              <strong>{feedback.etiqueta}</strong>
+              <p><time dateTime={respuesta.creadaEn}>{fechaRespuesta(respuesta.creadaEn)}</time></p>
+              <div className="admin-reply-body">{respuesta.mensaje}</div>
+              {respuesta.estado !== 'ACEPTADA' && <p>{feedback.aviso}</p>}
+            </li>
+          );
+        })}
       </ol>
       {!vista.cargando && !vista.error && !respuestas.length && <p>Sin respuestas registradas.</p>}
       <form onSubmit={enviar} className="admin-reply-form">
@@ -377,7 +385,7 @@ function RespuestasConsulta({ consulta, academia, almacen, registrarHistorial, r
           aria-describedby="respuesta-contador"
           onChange={evento => actualizar({ borrador: editarBorrador(almacen.obtener(id).borrador, evento.target.value), aviso: '' })} />
         <span id="respuesta-contador">{borrador.mensaje.length}/5000 caracteres</span>
-        {vista.aviso && <p role="status" className={vista.aviso === 'Consulta respondida correctamente' ? 'admin-success' : undefined}>{vista.aviso}</p>}
+        {vista.aviso && vista.tipoAviso !== 'success' && <p role={vista.tipoAviso === 'error' ? 'alert' : 'status'}>{vista.aviso}</p>}
         <div className="admin-actions">
           {borrador.estado === 'FALLIDA' && <button type="button" disabled={vista.pendiente || vista.cargando}
             onClick={() => actualizar({ borrador: nuevoIntento(almacen.obtener(id).borrador), aviso: '' })}>Editar respuesta</button>}

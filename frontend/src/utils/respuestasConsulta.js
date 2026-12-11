@@ -72,7 +72,26 @@ export function errorRespuesta(codigo) {
   return Object.hasOwn(errores, codigo) ? errores[codigo] : 'No pudimos confirmar el envío.';
 }
 
+// El HTTP exitoso sólo confirma que hay un resultado, no que se envió correo.
+// Nunca mostrar diagnósticos externos: únicamente códigos conocidos y texto local.
+export function presentarRespuesta(respuesta = {}) {
+  const estado = respuesta.estado;
+  const etiqueta = Object.hasOwn(estadosRespuesta, estado)
+    ? estadosRespuesta[estado] : 'Envío sin confirmar';
+  if (estado === 'ACEPTADA') return {
+    etiqueta, tipoAviso: 'success',
+    aviso: etiqueta,
+  };
+  if (estado === 'FALLIDA') return {
+    etiqueta, tipoAviso: 'error', aviso: errorRespuesta(respuesta.errorCodigo),
+  };
+  return {
+    etiqueta, tipoAviso: 'warning',
+    aviso: 'No pudimos confirmar el envío. Consultá la respuesta antes de intentar otra vez; se conserva el mismo intento.',
+  };
+}
+
 export const estadosRespuesta = {
-  ENVIANDO: 'Enviando', ACEPTADA: 'Respuesta enviada',
+  ENVIANDO: 'Enviando', ACEPTADA: 'Correo enviado',
   FALLIDA: 'No se pudo enviar', INCIERTA: 'Envío sin confirmar',
 };
