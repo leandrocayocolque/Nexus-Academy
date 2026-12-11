@@ -115,6 +115,10 @@ Flujo: navegador → API `/api` → middleware → controlador → servicio → 
 - Sin credenciales Cloudinary no está disponible la subida de imágenes nuevas. Poder iniciar el servidor no demuestra que correo o almacenamiento funcionen.
 - La [guía de correo](docs/CONFIGURAR_CORREO.md) amplía configuración y diagnóstico para responsables del entorno; no exige migrar la base compartida.
 
+## Documentación académica
+
+Esta guía es la referencia vigente para evaluar con la base compartida existente en Supabase. Los documentos académicos originales pueden incluir instrucciones para crear una base nueva; ese procedimiento no corresponde a esta evaluación.
+
 ## Comprobaciones opcionales para desarrollo
 
 No son necesarias para arrancar la evaluación ni constituyen una garantía de calidad total. Ejecútelas desde la carpeta indicada; las pruebas automatizadas no cubren el recorrido completo en un navegador.
